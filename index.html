@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ScanBill Pro — Billing Machine</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --success-bg: #ecfdf5;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    header {
+      background: linear-gradient(135deg, var(--primary), #0d9488);
+      color: #fff;
+      padding: 14px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    header p { margin: 2px 0 0; font-size: 12px; opacity: 0.9; }
+    .container { max-width: 640px; margin: 0 auto; padding: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card h2 { margin: 0 0 10px; font-size: 15px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .btn-light { background: #e2e8f0; color: var(--text); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .full { width: 100%; }
+    #reader { width: 100%; border-radius: 10px; overflow: hidden; margin-bottom: 10px; display: none; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-size: 12px; }
+    .total-box {
+      background: var(--success-bg);
+      border: 1px solid #a7f3d0;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 8px;
+    }
+    .total-line { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 14px; }
+    .grand-total { font-size: 18px; font-weight: 800; color: var(--primary-dark); border-top: 1px dashed #6ee7b7; padding-top: 8px; }
+    #qrBox { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; background: #fff; border-radius: 10px; border: 1px solid var(--border); margin-top: 10px; }
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: flex;
+      z-index: 30;
+    }
+    .nav-btn {
+      flex: 1;
+      background: none;
+      border-radius: 0;
+      padding: 10px 4px;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .nav-btn.active { color: var(--primary); font-weight: 700; background: #f0fdfa; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; background: #e0f2fe; color: #0369a1; }
+    .note { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    @media print {
+      header, .bottom-nav, .no-print { display: none !important; }
+      body { background: #fff; padding: 0; }
+      .card { border: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="hdrShopName">ScanBill Pro</h1>
+    <p id="hdrSub">Barcode • Weight • UPI QR • Cash • WhatsApp Bill</p>
+  </header>
+
+  <div class="container">
+    <!-- TAB 1: BILLING -->
+    <div id="tab-bill" class="tab active">
+      <div class="card no-print">
+        <h2>1. Barcode Scan या Item जोड़ें</h2>
+        <div id="reader"></div>
+        <div class="row" style="margin-bottom: 10px;">
+          <button class="btn-primary" id="btnStartScan" onclick="toggleCamera()">📷 Camera Scan</button>
+          <button class="btn-light" onclick="fillDemoItem()">🧪 Demo Scan</button>
+        </div>
+
+        <label>Barcode / Item Name</label>
+        <div class="row">
+          <input type="text" id="scanInput" placeholder="Barcode scan/type करें या नाम लिखें" onkeydown="if(event.key==='Enter') lookupBarcode()" />
+          <button class="btn-accent" style="flex:0 0 auto;" onclick="lookupBarcode()">खोजें</button>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Item Name</label>
+            <input type="text" id="itemName" placeholder="उदा. Sugar / Soap" />
+          </div>
+          <div>
+            <label>Rate (₹ / Unit या Kg)</label>
+            <input type="number" id="itemRate" step="0.01" placeholder="0" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Mode</label>
+            <select id="itemMode" onchange="updateModeHint()">
+              <option value="qty">Quantity (Nag / Packet)</option>
+              <option value="weight">Weight (Kg / Gram)</option>
+              <option value="amount">₹ Amount Se (Khula)</option>
+            </select>
+          </div>
+          <div>
+            <label id="valLabel">Qty (Nag)</label>
+            <input type="number" id="itemVal" step="0.01" value="1" />
+          </div>
+        </div>
+        <button class="btn-primary full" onclick="addToCart()">+ Bill Mein Jodein</button>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <h2 style="margin:0;">2. Current Bill</h2>
+          <button class="btn-light btn-sm no-print" onclick="clearCart()">Clear</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Qty/Wt</th>
+                <th>Rate</th>
+                <th>Total</th>
+                <th class="no-print"></th>
+              </tr>
+            </thead>
+            <tbody id="cartBody">
+              <tr><td colspan="5" style="text-align:center; color:var(--muted);">कोई आइटम नहीं जोड़ा गया</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="row no-print" style="margin-top:10px;">
+          <div>
+            <label>Discount (₹)</label>
+            <input type="number" id="discountInput" value="0" min="0" oninput="renderTotals()" />
+          </div>
+          <div>
+            <label>GST (%)</label>
+            <input type="number" id="gstInput" value="0" min="0" max="28" oninput="renderTotals()" />
+          </div>
+        </div>
+
+        <div class="total-box">
+          <div class="total-line"><span>Subtotal</span><span id="subTotalText">₹0.00</span></div>
+          <div class="total-line"><span>Discount</span><span id="discText">- ₹0.00</span></div>
+          <div class="total-line"><span>GST</span><span id="gstText">+ ₹0.00</span></div>
+          <div class="total-line grand-total"><span>Grand Total</span><span id="grandTotalText">₹0.00</span></div>
+        </div>
+
+        <div class="no-print" style="margin-top:12px;">
+          <label>Payment Mode</label>
+          <select id="payMode" onchange="togglePayBox()">
+            <option value="Cash">Cash (नकद / गल्ला)</option>
+            <option value="UPI">UPI QR (डिजिटल पेमेंट)</option>
+          </select>
+
+          <div id="cashBox">
+            <div class="row">
+              <div>
+                <label>Customer Se Mila Cash (₹)</label>
+                <input type="number" id="cashGiven" placeholder="0" oninput="calcChange()" />
+              </div>
+              <div>
+                <label>Wapas Karne Ki Chhutti (Change)</label>
+                <input type="text" id="cashChange" readonly value="₹0.00" style="background:#f8fafc; font-weight:700;" />
+              </div>
+            </div>
+          </div>
+
+          <div id="upiBox" style="display:none;">
+            <button class="btn-accent full" onclick="generateUpiQr()">UPI QR Code Banayein</button>
+            <div id="qrBox" style="display:none;">
+              <div id="qrcode"></div>
+              <p id="qrCaption" class="note" style="margin:8px 0 0; text-align:center;"></p>
+            </div>
+          </div>
+
+          <label style="margin-top:10px;">Customer WhatsApp Number (10 digit, optional)</label>
+          <input type="tel" id="custPhone" placeholder="9876543210" />
+
+          <div class="row">
+            <button class="btn-primary" onclick="saveAndShareWhatsApp()">💬 Save & WhatsApp</button>
+            <button class="btn-light" onclick="saveBillOnly()">💾 Save Bill</button>
+          </div>
+          <button class="btn-light full" style="margin-top:8px;" onclick="window.print()">🖨️ Print / 58mm Slip</button>
+          <p class="note" style="margin-top:8px;">नोट: UPI पेमेंट आने की पुष्टि अपने साउंडबॉक्स या UPI ऐप में ज़रूर जांचें।</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: ITEMS -->
+    <div id="tab-items" class="tab">
+      <div class="card">
+        <h2>Item Master (Barcode / Rate List)</h2>
+        <label>Barcode</label>
+        <input type="text" id="mBarcode" placeholder="उदा. 8901234567890" />
+        <div class="row">
+          <div>
+            <label>Item Name</label>
+            <input type="text" id="mName" placeholder="नाम" />
+          </div>
+          <div>
+            <label>Rate (₹)</label>
+            <input type="number" id="mRate" step="0.01" placeholder="कीमत" />
+          </div>
+        </div>
+        <label>Default Unit</label>
+        <select id="mMode">
+          <option value="qty">Quantity (Nag)</option>
+          <option value="weight">Weight (Kg)</option>
+        </select>
+        <button class="btn-primary full" onclick="saveMasterItem()">Item Save Karein</button>
+      </div>
+
+      <div class="card">
+        <h2>Saved Items (<span id="itemCount">0</span>)</h2>
+        <table>
+          <thead><tr><th>Barcode</th><th>Name</th><th>Rate</th><th></th></tr></thead>
+          <tbody id="masterListBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: HISAAB -->
+    <div id="tab-hisaab" class="tab">
+      <div class="card">
+        <h2>Aaj Ka Hisaab</h2>
+        <div class="row">
+          <div class="total-box" style="margin:0;">
+            <div class="note">Total Sales</div>
+            <div style="font-size:18px; font-weight:800;" id="sumTotal">₹0.00</div>
+          </div>
+          <div class="total-box" style="margin:0; background:#eff6ff; border-color:#bfdbfe;">
+            <div class="note">Cash Sales</div>
+            <div style="font-size:18px; font-weight:800; color:#1d4ed8;" id="sumCash">₹0.00</div>
+          </div>
+        </div>
+        <div class="total-box" style="margin-top:8px; background:#fefce8; border-color:#fde047;">
+          <div class="note">UPI Sales</div>
+          <div style="font-size:18px; font-weight:800; color:#a16207;" id="sumUpi">₹0.00</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Saved Bills</h2>
+        <table>
+          <thead><tr><th>Time</th><th>Mode</th><th>Amount</th><th></th></tr></thead>
+          <tbody id="billsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 4: SETUP & BACKUP -->
+    <div id="tab-setup" class="tab">
+      <div class="card">
+        <h2>Dukaan & UPI Setup</h2>
+        <label>Dukaan Ka Naam</label>
+        <input type="text" id="cfgShop" placeholder="अपनी दुकान का नाम" />
+        <label>Business UPI ID</label>
+        <input type="text" id="cfgUpi" placeholder="shopname@okaxis" />
+        <button class="btn-primary full" onclick="saveConfig()">Setup Save Karein</button>
+      </div>
+
+      <div class="card">
+        <h2>Data Backup & Restore</h2>
+        <p class="note">सारा डेटा इसी फोन में सेव रहता है। सुरक्षित रखने के लिए बैकअप कॉपी या डाउनलोड करें।</p>
+        <div class="row">
+          <button class="btn-accent" onclick="exportBackup()">⬇️ Backup Download</button>
+          <button class="btn-light" onclick="document.getElementById('importFile').click()">⬆️ Restore</button>
+        </div>
+        <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importBackup(event)" />
+        <button class="btn-danger full" style="margin-top:10px;" onclick="resetAllData()">⚠️ Sab Data Reset Karein</button>
+      </div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav no-print">
+    <button class="nav-btn active" id="nav-bill" onclick="switchTab('bill')">🧾<span>Billing</span></button>
+    <button class="nav-btn" id="nav-items" onclick="switchTab('items')">📦<span>Items</span></button>
+    <button class="nav-btn" id="nav-hisaab" onclick="switchTab('hisaab')">📊<span>Hisaab</span></button>
+    <button class="nav-btn" id="nav-setup" onclick="switchTab('setup')">⚙️<span>Setup</span></button>
+  </nav>
+
+  <script>
+    const DB_KEY = "scanbill_pro_v1";
+    let state = loadState();
+    let cart = [];
+    let html5QrCode = null;
+    let scanning = false;
+
+    function defaultState() {
+      return {
+        config: { shopName: "ScanBill Kirana Store", upiId: "" },
+        items: [
+          { barcode: "8901001", name: "Toor Dal (Kg)", rate: 140, mode: "weight" },
+          { barcode: "8901002", name: "Basmati Rice (Kg)", rate: 95, mode: "weight" },
+          { barcode: "8901003", name: "Bath Soap 100g", rate: 35, mode: "qty" }
+        ],
+        bills: []
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        return raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
+      } catch (e) {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(DB_KEY, JSON.stringify(state));
+      applyConfigHeader();
+    }
+
+    function applyConfigHeader() {
+      document.getElementById("hdrShopName").textContent = state.config.shopName || "ScanBill Pro";
+      document.getElementById("cfgShop").value = state.config.shopName || "";
+      document.getElementById("cfgUpi").value = state.config.upiId || "";
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(el => el.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.add("active");
+      document.getElementById("nav-" + name).classList.add("active");
+      if (name === "items") renderMasterList();
+      if (name === "hisaab") renderHisaab();
+      if (name === "setup") applyConfigHeader();
+    }
+
+    function updateModeHint() {
+      const mode = document.getElementById("itemMode").value;
+      const lbl = document.getElementById("valLabel");
+      if (mode === "qty") lbl.textContent = "Qty (Nag)";
+      if (mode === "weight") lbl.textContent = "Weight (Kg, जैसे 0.5)";
+      if (mode === "amount") lbl.textContent = "Kitne ₹ Ka Saamaan";
+    }
+
+    function fillDemoItem() {
+      document.getElementById("scanInput").value = "8901001";
+      lookupBarcode();
+    }
+
+    function lookupBarcode() {
+      const q = document.getElementById("scanInput").value.trim().toLowerCase();
+      if (!q) return;
+      const found = state.items.find(i =>
+        (i.barcode && i.barcode.toLowerCase() === q) ||
+        (i.name && i.name.toLowerCase().includes(q))
+      );
+      if (found) {
+        document.getElementById("itemName").value = found.name;
+        document.getElementById("itemRate").value = found.rate;
+        document.getElementById("itemMode").value = found.mode || "qty";
+        document.getElementById("itemVal").value = found.mode === "weight" ? 0.5 : 1;
+        updateModeHint();
+      } else {
+        alert("Item list mein nahi mila, naam aur rate khud bhar lein.");
+      }
+    }
+
+    function addToCart() {
+      const name = document.getElementById("itemName").value.trim();
+      const rate = parseFloat(document.getElementById("itemRate").value) || 0;
+      const mode = document.getElementById("itemMode").value;
+      const val = parseFloat(document.getElementById("itemVal").value) || 0;
+
+      if (!name || val <= 0) {
+        alert("Sahi item name aur quantity/weight/amount daalein.");
+        return;
+      }
+
+      let qtyLabel = "";
+      let lineTotal = 0;
+
+      if (mode === "amount") {
+        lineTotal = val;
+        qtyLabel = "₹" + val.toFixed(2) + " ka";
+      } else if (mode === "weight") {
+        lineTotal = rate * val;
+        qtyLabel = val + " kg";
+      } else {
+        lineTotal = rate * val;
+        qtyLabel = val + " nag";
+      }
+
+      cart.push({ name, rate, qtyLabel, lineTotal });
+      document.getElementById("itemName").value = "";
+      document.getElementById("itemRate").value = "";
+      document.getElementById("itemVal").value = "1";
+      document.getElementById("scanInput").value = "";
+      renderCart();
+    }
+
+    function removeCartItem(idx) {
+      cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      document.getElementById("discountInput").value = 0;
+      document.getElementById("gstInput").value = 0;
+      document.getElementById("cashGiven").value = "";
+      document.getElementById("qrBox").style.display = "none";
+      renderCart();
+    }
+
+    function renderCart() {
+      const body = document.getElementById("cartBody");
+      if (!cart.length) {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted);">कोई आइटम नहीं जोड़ा गया</td></tr>';
+      } else {
+        body.innerHTML = cart.map((c, idx) => `
+          <tr>
+            <td>${escapeHtml(c.name)}</td>
+            <td>${escapeHtml(c.qtyLabel)}</td>
+            <td>₹${c.rate.toFixed(2)}</td>
+            <td><strong>₹${c.lineTotal.toFixed(2)}</strong></td>
+            <td><button class="btn-danger btn-sm" onclick="removeCartItem(${idx})">✕</button></td>
+          </tr>
+        `).join("");
+      }
+      renderTotals();
+    }
+
+    function getBillSummary() {
+      const sub = cart.reduce((s, x) => s + x.lineTotal, 0);
+      const disc = Math.max(0, parseFloat(document.getElementById("discountInput").value) || 0);
+      const afterDisc = Math.max(0, sub - disc);
+      const gstPct = Math.max(0, parseFloat(document.getElementById("gstInput").value) || 0);
+      const gst = (afterDisc * gstPct) / 100;
+      const grand = afterDisc + gst;
+      return { sub, disc, gst, grand };
+    }
+
+    function renderTotals() {
+      const { sub, disc, gst, grand } = getBillSummary();
+      document.getElementById("subTotalText").textContent = "₹" + sub.toFixed(2);
+      document.getElementById("discText").textContent = "- ₹" + disc.toFixed(2);
+      document.getElementById("gstText").textContent = "+ ₹" + gst.toFixed(2);
+      document.getElementById("grandTotalText").textContent = "₹" + grand.toFixed(2);
+      calcChange();
+    }
+
+    function togglePayBox() {
+      const mode = document.getElem
